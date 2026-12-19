@@ -1,4 +1,4 @@
-import {DEFAULTS,clone,SHADOWS,COLORS,PRACTICAL,model,distances,worst,pinLayout,optimize,prediction,fitCalibration} from './model.js';
+import {DEFAULTS,clone,SHADOWS,COLORS,PRACTICAL,model,distances,worst,pinLayout,optimize,prediction,fitCalibration} from './model.js?v=1.2';
 const $=id=>document.getElementById(id);
 const KEY='arclab-workspace-v1';
 const safe=(x)=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -7,6 +7,13 @@ const signed=(n,d=1)=>Math.abs(n)<.05?'0.0':(n>0?'+':'')+num(n,d);
 const bowIcon=type=>type==='compound'?'<svg viewBox="0 0 32 32"><circle cx="23" cy="5" r="3.7"/><circle cx="23" cy="27" r="3.7"/><path d="M20 5C5 8 8 14 12 16C8 18 5 24 20 27M23 9v14M13 16h10"/></svg>':'<svg viewBox="0 0 32 32"><path d="M23 3C10 7 7 13 13 16C7 19 10 25 23 29M23 3v26M13 16h10"/></svg>';
 let workspace={profiles:clone(DEFAULTS),active:'fortis',mode:'outdoor',distance:50,focus:'all',aim:'direct',locks:{lock18:true,lockEnd:true,fitHousing:true}};
 try{let stored=JSON.parse(localStorage.getItem(KEY));if(stored&&stored.profiles&&stored.profiles.fortis&&stored.profiles.korean&&stored.profiles.barebow){workspace={...workspace,...stored,profiles:Object.fromEntries(Object.keys(DEFAULTS).map(id=>[id,{...DEFAULTS[id],...stored.profiles[id]}]))}}}catch{}
+// Migrate legacy defaults once per device. Keep user edits and calibration logs.
+if (!workspace.fortisGeometryVersion) {
+ const p=workspace.profiles.fortis;
+ if(p.housing===45) p.housing=DEFAULTS.fortis.housing;
+ if(p.offset===6) p.offset=DEFAULTS.fortis.offset;
+ workspace.fortisGeometryVersion=1;
+}
 if(!workspace.profiles[workspace.active])workspace.active='fortis';
 let comparison=null,fitResult=null,editRecord=null,activeTab='workbench';
 const bow=()=>workspace.profiles[workspace.active];
@@ -21,9 +28,9 @@ function controlDefinitions(p){return [
  {key:'speed',name:'Launch speed',unit:'fps',min:100,max:360,step:1},
  {key:'loss',name:'Velocity loss',unit:'%',min:0,max:30,step:.5},
  {key:'lossDistance',name:'Loss reference distance',unit:'m',min:10,max:100,step:1},
- {key:'offset',name:p.type==='compound'?'Sight-to-arrow offset':'Eye-to-arrow offset',unit:'cm',min:0,max:12,step:.5},
- {key:'radius',name:p.type==='compound'?'Eye-to-sight distance':'Eye-to-tip distance',unit:'cm',min:40,max:110,step:1},
- ...(p.type==='compound'?[{key:'housing',name:'Sight housing diameter',unit:'mm',min:25,max:75,step:1}]:[])
+ {key:'offset',name:p.type==='compound'?'Peep height above arrow':'Eye-to-arrow offset',unit:'cm',min:0,max:12,step:.5},
+ {key:'radius',name:p.type==='compound'?'Peep-to-pin distance':'Eye-to-tip distance',unit:'cm',min:40,max:110,step:1},
+ ...(p.type==='compound'?[{key:'housing',name:'Inside housing diameter',unit:'mm',min:25,max:75,step:1}]:[])
 ]}
 function renderProfiles(){
  $('profileBar').innerHTML=Object.values(workspace.profiles).map(p=>'<button class="profile-card '+(p.id===workspace.active?'active':'')+'" data-profile="'+p.id+'" aria-pressed="'+(p.id===workspace.active)+'"><span class="profile-icon">'+bowIcon(p.type)+'</span><span><span class="profile-title">'+safe(p.name)+'</span><span class="profile-meta">'+safe(p.owner)+' · '+safe(p.type==='compound'?'Compound':p.type==='traditional'?'Korean traditional':'Barebow')+(p.weight?' · '+p.weight+' lb':'')+'</span></span></button>').join('');
@@ -108,6 +115,7 @@ function renderSight(p){
  svg+='<text x="'+(W-18)+'" y="324" text-anchor="end" fill="'+(active?highlight:'#a3b8b8')+'" font-size="13" font-weight="650">'+(active?'Target: '+selected+' m':'0 m · no sight reference')+'</text></svg>';
  $('sightGraphic').innerHTML=svg;
  $('sightStats').innerHTML='<div><span>Pin span</span><strong>'+num(layout.span)+' mm</strong></div><div><span>Remaining theoretical space</span><strong class="'+(layout.span<=p.housing?'positive':'negative')+'">'+signed(p.housing-layout.span)+' mm</strong></div>';
+ $('pinDepths').innerHTML=pins.map(pin=>'<div><span style="color:'+pin.c+'">'+num(pin.d,0)+' m</span><br><strong>'+num(p.housing/2+pin.mm-layout.mid)+'</strong></div>').join('');
  $('housingStatus').textContent=layout.span<=p.housing?'Fits model':'Exceeds housing';$('housingStatus').classList.toggle('warn',layout.span>p.housing);
 }
 function renderEnvelope(p,M,S,selected){
